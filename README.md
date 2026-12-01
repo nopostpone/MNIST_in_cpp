@@ -6,9 +6,9 @@
 
 ## 环境要求
 
-- **CMake** ≥ 3.16 + 支持的构建工具（自动下载 Eigen 3.4.0）
+- **CMake** ≥ 3.18 + 支持的构建工具（未安装 Eigen 时自动下载 3.4.0）
 - **g++** (C++17，已在 GCC 15.2.0 测试)
-- **Git**（CMake FetchContent 需要）
+- **Git**（下载 Eigen 时需要）
 
 ## 快速开始
 
@@ -17,14 +17,14 @@
 git clone https://github.com/nopostpone/MNIST_in_cpp.git
 cd MNIST_in_cpp
 
-# 2. 编译（自动下载 Eigen 3.4.0）
+# 2. 编译（未安装 Eigen 时自动下载 3.4.0）
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 
-# 3. 训练（~3 分钟，生成 model_weights.bin）
+# 3. 按下文「数据」准备 IDX 文件，再从仓库根目录训练
 ./build/mnist_cpp train
 
-# 4. 验证（128 样本快速测试）
+# 4. 验证（训练 128 张，评估 64 张）
 ./build/mnist_cpp sanity
 ```
 
@@ -34,10 +34,10 @@ cmake --build build
 
 ### 导出权重
 
-训练后导出 JSON 给静态网页用：
+训练后用文件参数导出 JSON。新文件写入成功后才会替换已有网页权重。
 
 ```bash
-./build/mnist_cpp export > docs/weights.json
+./build/mnist_cpp export docs/weights.json
 ```
 
 ## 架构
@@ -85,9 +85,21 @@ Batch size=64, lr=0.001, momentum=0.9, decay=0.95/epoch, 数据增强开启。~1
 ```bash
 ./build/mnist_cpp train      # 训练
 ./build/mnist_cpp predict    # 推理（stdin 读取 784 字节灰度值）
-./build/mnist_cpp sanity     # 快速验证（128 样本）
+./build/mnist_cpp sanity     # 快速验证训练和评估流程
 ./build/mnist_cpp export     # 导出权重为 JSON（输出到 stdout）
 ```
+
+从包含 `model_weights.bin` 的目录运行 `predict` 或 `export`。`predict` 从 stdin 读取一张 28×28 raw 灰度图的 784 字节，按行排列，背景为 0，笔画为亮色。请先把图像缩放并居中。输出为类别和按 0–9 排列的十个概率。
+
+## 测试
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+cmake --build build
+(cd build && ctest --output-on-failure)
+```
+
+测试无需下载 MNIST。安装 Node.js 后，CTest 也会运行 CLI、权重导出和网页推理的回归测试。
 
 ## 项目结构
 
@@ -96,7 +108,7 @@ src/
 ├── main.cpp                  # 入口（train / predict / sanity / export）
 ├── core/
 │   ├── module.h              # Parameter, Module 基类
-│   └── weight_io.h           # 权重保存/加载
+│   └── weight_io.*           # 权重保存/加载和原子导出
 ├── data/mnist_loader.*       # MNIST IDX 格式解析
 ├── layers/
 │   ├── conv2d.*              # 2D 卷积 (im2col + GEMM, batch)

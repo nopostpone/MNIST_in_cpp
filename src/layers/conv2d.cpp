@@ -130,7 +130,7 @@ Eigen::MatrixXf Conv2D::forward(const Eigen::MatrixXf& x) {
 
     col_cache_.resize(patch_sz, n_patches * B);
 
-    if (p_ == 0) {
+    if (p_ == 0 && s_ == 1) {
         // Fast path: each column of x is a flat channel-major buffer
         for (int b = 0; b < B; ++b) {
             im2col_pad0(x.col(b).data(), in_c_, h_, w_, k_,
@@ -192,7 +192,7 @@ Eigen::MatrixXf Conv2D::backward(const Eigen::MatrixXf& dout) {
     // col2im each sample back into dx columns (channel-major)
     Eigen::MatrixXf dx(in_c_ * h_ * w_, B);
 
-    if (p_ == 0) {
+    if (p_ == 0 && s_ == 1) {
         for (int b = 0; b < B; ++b) {
             col2im_pad0(dcols.data() + b * n_patches * patch_sz,
                         in_c_, h_, w_, k_, h_out_, w_out_,
