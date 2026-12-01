@@ -11,7 +11,7 @@ class Dropout : public Module {
 public:
     explicit Dropout(float p) : p_(p) {}
 
-    void set_training(bool t) { training_ = t; }
+    void set_training(bool t) override { training_ = t; }
 
     Eigen::MatrixXf forward(const Eigen::MatrixXf& x) override {
         if (!training_ || p_ <= 0.0f) return x;

@@ -84,6 +84,7 @@ function render() {
 
 function clearAll() {
   grid.fill(0); render();
+  if (loaded) document.getElementById('status').textContent = 'Model ready. Draw a digit.';
   document.getElementById('predBox').innerHTML = '?';
   document.getElementById('probSection').innerHTML = '';
 }
@@ -249,6 +250,12 @@ function cropAndCenter(px) {
 // ── Predict ──────────────────────────────────────────────
 function doPredict() {
   if (!loaded) return;
+  const status = document.getElementById('status');
+  if (!grid.some(pixel => pixel !== 0)) {
+    status.textContent = 'Draw a digit before classifying.';
+    return;
+  }
+  status.textContent = 'Model ready. Draw a digit.';
   const raw = new Array(784);
   for (let i = 0; i < 784; i++) raw[i] = grid[i] ? 255 : 0;
   const processed = cropAndCenter(raw);
@@ -337,21 +344,29 @@ function downloadCSV() {
 async function loadWeights() {
   try {
     const resp = await fetch('weights.json');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const params = await resp.json();
-
-    const w = (i) => new Float32Array(params[i].d);
-
-    let idx = 0;
-    Wconv1 = w(idx++); bconv1 = w(idx++); // Conv1
-    Wconv2 = w(idx++); bconv2 = w(idx++); // Conv2
-    // MaxPool1 — no params
-    Wconv3 = w(idx++); bconv3 = w(idx++); // Conv3
-    Wconv4 = w(idx++); bconv4 = w(idx++); // Conv4
-    // MaxPool2 — no params
-    // Flatten — no params
-    // Dropout — no params
-    Wfc1 = w(idx++); bfc1 = w(idx++);     // Linear1
-    Wfc2 = w(idx++); bfc2 = w(idx++);     // Linear2
+    const shapes = [
+      [10, 9], [10, 1], [10, 90], [10, 1],
+      [20, 90], [20, 1], [20, 180], [20, 1],
+      [128, 320], [128, 1], [10, 128], [10, 1],
+    ];
+    if (!Array.isArray(params) || params.length !== shapes.length) {
+      throw new Error('Invalid parameter count');
+    }
+    const tensors = shapes.map(([rows, cols], i) => {
+      const param = params[i];
+      if (!param || param.r !== rows || param.c !== cols ||
+          !Array.isArray(param.d) || param.d.length !== rows * cols ||
+          !param.d.every(Number.isFinite)) {
+        throw new Error('Invalid tensor ' + i);
+      }
+      const tensor = new Float32Array(param.d);
+      if (!tensor.every(Number.isFinite)) throw new Error('Invalid tensor ' + i);
+      return tensor;
+    });
+    [Wconv1, bconv1, Wconv2, bconv2, Wconv3, bconv3, Wconv4, bconv4,
+      Wfc1, bfc1, Wfc2, bfc2] = tensors;
 
     loaded = true;
     document.getElementById('status').textContent = 'Model ready. Draw a digit.';

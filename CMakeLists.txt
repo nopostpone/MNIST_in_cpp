@@ -1,34 +1,31 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 project(mnist_cpp VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Performance: equivalent to PyTorch release builds
-if(CMAKE_BUILD_TYPE STREQUAL "" OR CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -funroll-loops")
-endif()
-
-# ── Dependencies ──────────────────────────────────────────────────────────────
-
-include(FetchContent)
-FetchContent_Declare(
-    Eigen
-    GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
-    GIT_TAG        3.4.0
-    GIT_SHALLOW    TRUE
-)
-FetchContent_GetProperties(Eigen)
-if(NOT Eigen_POPULATED)
-    FetchContent_Populate(Eigen)
-    add_subdirectory(${eigen_SOURCE_DIR} ${eigen_BINARY_DIR} EXCLUDE_FROM_ALL)
+# Eigen is header-only for this project. Skip configuring its own build on fallback.
+find_package(Eigen3 3.4 CONFIG QUIET)
+if(NOT TARGET Eigen3::Eigen)
+    include(FetchContent)
+    FetchContent_Declare(
+        Eigen
+        GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+        GIT_TAG        3.4.0
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  unused
+    )
+    FetchContent_MakeAvailable(Eigen)
+    add_library(mnist_eigen INTERFACE)
+    target_include_directories(mnist_eigen SYSTEM INTERFACE "${eigen_SOURCE_DIR}")
+    add_library(Eigen3::Eigen ALIAS mnist_eigen)
 endif()
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
 set(SOURCES
-    src/main.cpp
+    src/core/weight_io.cpp
     src/data/mnist_loader.cpp
     src/layers/conv2d.cpp
     src/layers/max_pool.cpp
@@ -42,12 +39,18 @@ set(SOURCES
 
 # ── Executable ───────────────────────────────────────────────────────────────
 
-add_executable(${PROJECT_NAME} ${SOURCES})
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(${PROJECT_NAME} PRIVATE Eigen3::Eigen)
+add_library(mnist_core STATIC ${SOURCES})
+target_include_directories(mnist_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(mnist_core PUBLIC Eigen3::Eigen)
+
+add_executable(${PROJECT_NAME} src/main.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE mnist_core)
 # GCC 15.2.0 bug: std::ifstream crashes at O1+ in this translation unit.
 # Compile with O0 as a workaround (data loading is not perf-critical).
-set_source_files_properties(src/data/mnist_loader.cpp PROPERTIES COMPILE_FLAGS "-O0")
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
+   CMAKE_CXX_COMPILER_VERSION VERSION_EQUAL "15.2.0")
+    set_source_files_properties(src/data/mnist_loader.cpp PROPERTIES COMPILE_OPTIONS "-O0")
+endif()
 
 # OpenMP — limited benefit for this model size; kept disabled
 # find_package(OpenMP)
